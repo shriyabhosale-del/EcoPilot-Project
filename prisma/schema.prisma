@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RecommendationCategory {
+  electricity
+  water
+  waste
+  lpg
+  general
+}
+
+enum ConfidenceLevel {
+  low
+  medium
+  high
+}
+
+enum ImplementationStatus {
+  pending
+  done
+}
+
+enum EnvironmentalOutcomeStatus {
+  not_yet_measured
+}
+
+enum ChatRole {
+  user
+  assistant
+}
+
+model User {
+  id           String           @id @default(cuid())
+  name         String
+  email        String           @unique
+  passwordHash String           @map("password_hash")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  businessProfile BusinessProfile?
+  chatMessages    ChatMessage[]
+
+  @@map("users")
+}
+
+model BusinessProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique @map("user_id")
+  businessName     String   @map("business_name")
+  businessCategory String   @map("business_category")
+  location         String   @default("India")
+  isDemo           Boolean  @default(false) @map("is_demo")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monthlyRecords  MonthlyRecord[]
+  recommendations Recommendation[]
+  chatMessages    ChatMessage[]
+
+  @@index([userId])
+  @@map("business_profiles")
+}
+
+model MonthlyRecord {
+  id             String   @id @default(cuid())
+  businessId     String   @map("business_id")
+  reportingMonth String   @map("reporting_month") // YYYY-MM format
+  electricityKwh Float?   @map("electricity_kwh")
+  waterLitres    Float?   @map("water_litres")
+  wasteKg        Float?   @map("waste_kg")
+  lpgKg          Float?   @map("lpg_kg")
+  customerCount  Int?     @map("customer_count")
+  isDemoData     Boolean  @default(false) @map("is_demo_data")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  business BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, reportingMonth])
+  @@index([businessId, reportingMonth])
+  @@map("monthly_records")
+}
+
+model Recommendation {
+  id                         String                     @id @default(cuid())
+  businessId                 String                     @map("business_id")
+  actionTitle                String                     @map("action_title")
+  category                   RecommendationCategory
+  description                String
+  reason                     String
+  supportingRecordIds        String[]                   @default([]) @map("supporting_record_ids")
+  estimatedCostInr           Float?                     @map("estimated_cost_inr")
+  estimatedAnnualSavingsInr  Float?                     @map("estimated_annual_savings_inr")
+  confidence                 ConfidenceLevel
+  implementationStatus       ImplementationStatus       @default(pending) @map("implementation_status")
+  environmentalOutcomeStatus EnvironmentalOutcomeStatus @default(not_yet_measured) @map("environmental_outcome_status")
+  createdAt                  DateTime                   @default(now()) @map("created_at")
+  completedAt                DateTime?                  @map("completed_at")
+
+  business BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, implementationStatus])
+  @@index([businessId, createdAt])
+  @@map("recommendations")
+}
+
+model ChatMessage {
+  id             String   @id @default(cuid())
+  businessId     String   @map("business_id")
+  userId         String   @map("user_id")
+  conversationId String   @map("conversation_id")
+  role           ChatRole
+  content        String
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  business BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, conversationId, createdAt])
+  @@index([userId, createdAt])
+  @@map("chat_messages")
+}
+
+model EmissionFactor {
+  id             String    @id @default(cuid())
+  factorKey      String    @unique @map("factor_key")
+  factorName     String    @map("factor_name")
+  value          Float
+  unit           String
+  source         String
+  referenceYear  Int       @map("reference_year")
+  lastVerifiedAt DateTime? @map("last_verified_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@map("emission_factors")
+}
